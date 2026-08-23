@@ -55,7 +55,23 @@ KPIs usados por times de RevOps. Quando a planilha não tem dados
 suficientes para algum KPI, o card explica o conceito, a fórmula e
 exatamente o que falta, em vez de simplesmente omiti-lo.
 
-## Como rodar
+Existem duas implementações desse app no repositório:
+
+- **`web/` (recomendado)** — dashboard moderno em React + TypeScript +
+  Tailwind, responsivo para mobile e desktop, instalável como PWA. Todo o
+  processamento acontece no navegador, sem backend. Ver [`web/README.md`](./web/README.md).
+- **`revops_app/` (Python/Dash)** — versão original, mesma lógica de
+  cálculo, interface server-rendered via Dash. Descrita abaixo.
+
+## Rodando a versão web (React)
+
+```bash
+cd web
+npm install
+npm run dev
+```
+
+## Rodando a versão Python/Dash
 
 ```bash
 pip install -r requirements.txt
