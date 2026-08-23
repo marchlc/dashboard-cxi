@@ -55,15 +55,12 @@ KPIs usados por times de RevOps. Quando a planilha não tem dados
 suficientes para algum KPI, o card explica o conceito, a fórmula e
 exatamente o que falta, em vez de simplesmente omiti-lo.
 
-Existem duas implementações desse app no repositório:
+App em `web/`: React + TypeScript + Tailwind CSS + Recharts, responsivo
+para mobile e desktop e instalável como PWA. Todo o processamento
+acontece no navegador — o arquivo enviado nunca sai do seu dispositivo,
+não há backend. Detalhes de arquitetura em [`web/README.md`](./web/README.md).
 
-- **`web/` (recomendado)** — dashboard moderno em React + TypeScript +
-  Tailwind, responsivo para mobile e desktop, instalável como PWA. Todo o
-  processamento acontece no navegador, sem backend. Ver [`web/README.md`](./web/README.md).
-- **`revops_app/` (Python/Dash)** — versão original, mesma lógica de
-  cálculo, interface server-rendered via Dash. Descrita abaixo.
-
-## Rodando a versão web (React)
+## Como rodar
 
 ```bash
 cd web
@@ -71,27 +68,11 @@ npm install
 npm run dev
 ```
 
-## Rodando a versão Python/Dash
-
-```bash
-pip install -r requirements.txt
-python run_revops_dashboard.py
-```
-
-Acesse `http://localhost:8060`.
-
-Para gerar uma planilha de exemplo (dados sintéticos de deals + receita
-recorrente) e testar o fluxo completo:
-
-```bash
-python -m revops_app.tests.sample_data
-```
-
-Isso cria `sample_revops_data.xlsx` na raiz do repositório.
+Acesse `http://localhost:5173`.
 
 ## Como usar
 
-1. Arraste o arquivo `.xlsx`/`.xls`/`.csv` na área de upload.
+1. Arraste o arquivo `.xlsx`/`.csv` na área de upload.
 2. O app lê todas as planilhas do arquivo e tenta identificar
    automaticamente qual é a planilha de **negócios/funil (deals)** e qual é
    a de **receita recorrente**. Você pode corrigir a escolha nos dois

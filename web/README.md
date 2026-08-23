@@ -34,11 +34,6 @@ Acesse `http://localhost:5173`.
 - `src/lib/kpiDefinitions.ts` — nomes, categorias, descrições e fórmulas (pt-BR) de cada KPI
 - `src/components/` — UI (cards de KPI, upload, configuração, gráficos)
 
-Este motor de KPIs é uma reimplementação em TypeScript do mesmo cálculo
-usado pela versão Python (`revops_app/kpi_engine.py`, no dashboard Dash na
-raiz do repositório) — os valores calculados são equivalentes entre as
-duas versões.
-
 ## PWA
 
 O app é instalável (ícone na tela inicial do celular) e funciona offline
