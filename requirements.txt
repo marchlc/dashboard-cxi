@@ -4,4 +4,3 @@ plotly
 gunicorn
 openpyxl
 fpdf
-plotly
