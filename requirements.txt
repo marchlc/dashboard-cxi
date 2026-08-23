@@ -1,7 +1,8 @@
 dash
+dash-bootstrap-components
 pandas
+numpy
 plotly
 gunicorn
 openpyxl
 fpdf
-plotly
