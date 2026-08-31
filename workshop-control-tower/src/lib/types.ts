@@ -86,3 +86,28 @@ export interface ConnectorStatus {
   lastSync: string;
   detail: string;
 }
+
+/**
+ * What a customer is allowed to see for their own order — deliberately a
+ * subset of ServiceOrder (no DMS ids, no full VIN, no other customers' data,
+ * no internal notes/history).
+ */
+export interface CustomerOrderView {
+  roNumber: string;
+  vehicle: {
+    year: number;
+    make: string;
+    model: string;
+    plate: string;
+    vinLast4: string;
+  };
+  serviceType: ServiceType;
+  advisor: string;
+  status: OrderStatus;
+  estimatedMinutes: number;
+  checkInAt: string | null;
+  promisedAt: string | null;
+  totalAmount: number;
+  paymentStatus: PaymentStatus;
+  rideRequestedAt: string | null;
+}

@@ -1,31 +1,19 @@
-"use client";
-
-import { use } from "react";
 import Link from "next/link";
 import { ChevronLeft } from "lucide-react";
 import PaymentCard from "@/components/portal/payment-card";
 import RideCard from "@/components/portal/ride-card";
 import StatusTimeline from "@/components/portal/status-timeline";
-import { useWorkshopStore } from "@/lib/store";
-import { useHydrated } from "@/lib/use-hydrated";
+import { getCustomerOrder } from "@/server/dal";
+import { requirePortalSession } from "@/server/session";
 import { customerStatusLabel } from "@/lib/status";
 import { formatMinutes } from "@/lib/sla";
+import { roParamSchema } from "@/server/validation";
 
-export default function PortalOrderPage({ params }: PageProps<"/portal/[ro]">) {
-  const { ro } = use(params);
-  const hydrated = useHydrated();
-  const orders = useWorkshopStore((s) => s.orders);
-  const order = orders.find((o) => o.roNumber.toUpperCase() === decodeURIComponent(ro).toUpperCase());
+export default async function PortalOrderPage({ params }: PageProps<"/portal/[ro]">) {
+  const { ro: rawRo } = await params;
+  const parsedRo = roParamSchema.safeParse(rawRo);
 
-  if (!hydrated) {
-    return (
-      <div className="mx-auto flex max-w-md flex-1 items-center justify-center px-4 py-16 text-slate-400">
-        Carregando…
-      </div>
-    );
-  }
-
-  if (!order) {
+  if (!parsedRo.success) {
     return (
       <div className="mx-auto flex max-w-md flex-1 flex-col items-center justify-center px-4 py-16 text-center">
         <p className="text-lg font-semibold text-slate-800">Ordem de serviço não encontrada</p>
@@ -36,12 +24,21 @@ export default function PortalOrderPage({ params }: PageProps<"/portal/[ro]">) {
     );
   }
 
+  const ro = parsedRo.data;
+  await requirePortalSession(ro);
+  const order = await getCustomerOrder(ro);
+
   const isReady = order.status === "ready_for_pickup" || order.status === "delivered";
   const isWaiting = ["checked_in", "diagnosis", "awaiting_approval", "in_repair", "quality_check"].includes(
     order.status
   );
   const promisedTime = order.promisedAt
-    ? new Date(order.promisedAt).toLocaleString("pt-BR", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" })
+    ? new Date(order.promisedAt).toLocaleString("pt-BR", {
+        hour: "2-digit",
+        minute: "2-digit",
+        day: "2-digit",
+        month: "2-digit",
+      })
     : null;
 
   return (

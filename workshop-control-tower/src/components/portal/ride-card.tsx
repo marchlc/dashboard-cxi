@@ -1,23 +1,22 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useTransition } from "react";
 import { Car, MapPin } from "lucide-react";
-import { useWorkshopStore } from "@/lib/store";
-import type { ServiceOrder } from "@/lib/types";
+import { requestRideAction } from "@/server/actions";
+import type { CustomerOrderView } from "@/lib/types";
 
-export default function RideCard({ order }: { order: ServiceOrder }) {
-  const requestRide = useWorkshopStore((s) => s.requestRide);
-  const [requesting, setRequesting] = useState(false);
+export default function RideCard({ order }: { order: CustomerOrderView }) {
+  const [rideRequestedAt, setRideRequestedAt] = useState(order.rideRequestedAt);
+  const [isPending, startTransition] = useTransition();
 
   function handleRequest() {
-    setRequesting(true);
-    setTimeout(() => {
-      requestRide(order.id);
-      setRequesting(false);
-    }, 1200);
+    startTransition(async () => {
+      const updated = await requestRideAction(order.roNumber);
+      setRideRequestedAt(updated.rideRequestedAt);
+    });
   }
 
-  if (order.rideRequestedAt) {
+  if (rideRequestedAt) {
     return (
       <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
         <div className="flex items-center gap-3">
@@ -45,11 +44,11 @@ export default function RideCard({ order }: { order: ServiceOrder }) {
       </p>
       <button
         onClick={handleRequest}
-        disabled={requesting}
+        disabled={isPending}
         className="mt-3 flex w-full items-center justify-center gap-2 rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-60"
       >
         <Car size={16} />
-        {requesting ? "Solicitando…" : "Solicitar corrida"}
+        {isPending ? "Solicitando…" : "Solicitar corrida"}
       </button>
     </div>
   );

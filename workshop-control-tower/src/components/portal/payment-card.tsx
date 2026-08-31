@@ -1,19 +1,18 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useTransition } from "react";
 import { CheckCircle2, CreditCard, QrCode } from "lucide-react";
-import { useWorkshopStore } from "@/lib/store";
-import type { ServiceOrder } from "@/lib/types";
+import { payAsCustomerAction } from "@/server/actions";
+import type { CustomerOrderView } from "@/lib/types";
 
-export default function PaymentCard({ order }: { order: ServiceOrder }) {
-  const markPaid = useWorkshopStore((s) => s.markPaid);
-  const requestPayment = useWorkshopStore((s) => s.requestPayment);
+export default function PaymentCard({ order }: { order: CustomerOrderView }) {
+  const [paymentStatus, setPaymentStatus] = useState(order.paymentStatus);
   const [method, setMethod] = useState<"pix" | "card" | null>(null);
-  const [processing, setProcessing] = useState(false);
+  const [isPending, startTransition] = useTransition();
 
   const amount = order.totalAmount.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
-  if (order.paymentStatus === "paid") {
+  if (paymentStatus === "paid") {
     return (
       <div className="flex items-center gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4">
         <CheckCircle2 className="shrink-0 text-emerald-600" size={22} />
@@ -26,13 +25,11 @@ export default function PaymentCard({ order }: { order: ServiceOrder }) {
   }
 
   function pay() {
-    setProcessing(true);
-    if (order.paymentStatus === "not_sent") requestPayment(order.id);
-    setTimeout(() => {
-      markPaid(order.id);
-      setProcessing(false);
+    startTransition(async () => {
+      const updated = await payAsCustomerAction(order.roNumber);
+      setPaymentStatus(updated.paymentStatus);
       setMethod(null);
-    }, 1400);
+    });
   }
 
   return (
@@ -77,27 +74,30 @@ export default function PaymentCard({ order }: { order: ServiceOrder }) {
                 placeholder="Número do cartão"
                 className="w-full rounded-md border border-slate-200 px-3 py-2 text-sm"
                 defaultValue="4242 4242 4242 4242"
+                readOnly
               />
               <div className="flex gap-2">
                 <input
                   placeholder="MM/AA"
                   className="w-1/2 rounded-md border border-slate-200 px-3 py-2 text-sm"
                   defaultValue="12/29"
+                  readOnly
                 />
                 <input
                   placeholder="CVC"
                   className="w-1/2 rounded-md border border-slate-200 px-3 py-2 text-sm"
                   defaultValue="123"
+                  readOnly
                 />
               </div>
             </div>
           )}
           <button
             onClick={pay}
-            disabled={processing}
+            disabled={isPending}
             className="flex w-full items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60"
           >
-            {processing ? "Processando…" : `Pagar ${amount}`}
+            {isPending ? "Processando…" : `Pagar ${amount}`}
           </button>
           <p className="text-center text-[10px] text-slate-400">
             Ambiente de demonstração — nenhuma cobrança real é realizada.

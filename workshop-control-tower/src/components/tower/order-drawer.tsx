@@ -1,30 +1,43 @@
 "use client";
 
+import { useTransition } from "react";
 import Link from "next/link";
 import { ArrowRight, ExternalLink, X } from "lucide-react";
 import SlaBadge from "@/components/sla-badge";
-import { useWorkshopStore } from "@/lib/store";
+import {
+  advanceStatusAction,
+  assignTechnicianAction,
+  confirmPaymentAction,
+  sendPaymentLinkAction,
+} from "@/server/actions";
 import { computeSla, formatMinutes } from "@/lib/sla";
 import { STATUS_FLOW, statusIndex } from "@/lib/status";
-import type { ServiceOrder } from "@/lib/types";
+import type { ServiceOrder, Technician } from "@/lib/types";
 
 export default function OrderDrawer({
   order,
+  technicians,
   onClose,
+  onUpdate,
 }: {
   order: ServiceOrder;
+  technicians: Technician[];
   onClose: () => void;
+  onUpdate: (order: ServiceOrder) => void;
 }) {
-  const technicians = useWorkshopStore((s) => s.technicians);
-  const advanceStatus = useWorkshopStore((s) => s.advanceStatus);
-  const assignTechnician = useWorkshopStore((s) => s.assignTechnician);
-  const requestPayment = useWorkshopStore((s) => s.requestPayment);
-  const markPaid = useWorkshopStore((s) => s.markPaid);
+  const [isPending, startTransition] = useTransition();
 
   const sla = computeSla(order);
   const idx = statusIndex(order.status);
   const nextStep = STATUS_FLOW[idx + 1];
   const isFinal = idx === STATUS_FLOW.length - 1;
+
+  function run(action: () => Promise<ServiceOrder>) {
+    startTransition(async () => {
+      const updated = await action();
+      onUpdate(updated);
+    });
+  }
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end">
@@ -72,8 +85,9 @@ export default function OrderDrawer({
             </ol>
             {!isFinal && (
               <button
-                onClick={() => advanceStatus(order.id)}
-                className="mt-3 flex w-full items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800"
+                onClick={() => run(() => advanceStatusAction(order.id))}
+                disabled={isPending}
+                className="mt-3 flex w-full items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60"
               >
                 Avançar para &quot;{nextStep.label}&quot;
                 <ArrowRight size={15} />
@@ -99,8 +113,9 @@ export default function OrderDrawer({
             <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Técnico Responsável</h3>
             <select
               value={order.technicianId ?? ""}
-              onChange={(e) => assignTechnician(order.id, e.target.value)}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              onChange={(e) => run(() => assignTechnicianAction(order.id, e.target.value))}
+              disabled={isPending}
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm disabled:opacity-60"
             >
               <option value="" disabled>
                 Selecionar técnico
@@ -146,16 +161,18 @@ export default function OrderDrawer({
               </div>
               {order.paymentStatus === "not_sent" && (
                 <button
-                  onClick={() => requestPayment(order.id)}
-                  className="rounded-md bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800"
+                  onClick={() => run(() => sendPaymentLinkAction(order.id))}
+                  disabled={isPending}
+                  className="rounded-md bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-60"
                 >
                   Enviar link de pagamento
                 </button>
               )}
               {order.paymentStatus === "pending" && (
                 <button
-                  onClick={() => markPaid(order.id)}
-                  className="rounded-md bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500"
+                  onClick={() => run(() => confirmPaymentAction(order.id))}
+                  disabled={isPending}
+                  className="rounded-md bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-60"
                 >
                   Simular pagamento confirmado
                 </button>
@@ -164,13 +181,17 @@ export default function OrderDrawer({
           </section>
 
           <Link
-            href={`/portal/${order.roNumber}`}
+            href={`/portal?ro=${encodeURIComponent(order.roNumber)}`}
             target="_blank"
             className="flex items-center justify-center gap-2 rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
           >
-            Ver como o cliente vê
+            Testar o portal do cliente
             <ExternalLink size={14} />
           </Link>
+          <p className="text-center text-[11px] text-slate-400">
+            O portal exige os 4 últimos dígitos do telefone do cliente ({order.customer.phone.slice(-4)}) —
+            a mesma verificação que o cliente real precisa passar.
+          </p>
         </div>
       </div>
     </div>

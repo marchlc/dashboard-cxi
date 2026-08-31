@@ -2,18 +2,32 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Gauge, LayoutDashboard, Plug, Smartphone } from "lucide-react";
+import { useTransition } from "react";
+import { Gauge, LayoutDashboard, LogOut, Plug, Smartphone } from "lucide-react";
 import clsx from "clsx";
+import { logoutAction } from "@/server/actions";
 
-const LINKS = [
+interface NavLink {
+  href: string;
+  label: string;
+  icon: typeof Gauge;
+  exact?: boolean;
+}
+
+const PUBLIC_LINKS: NavLink[] = [
   { href: "/", label: "Visão Geral", icon: Gauge, exact: true },
-  { href: "/tower", label: "Torre de Controle", icon: LayoutDashboard },
   { href: "/portal", label: "Portal do Cliente", icon: Smartphone },
+];
+
+const STAFF_LINKS: NavLink[] = [
+  { href: "/tower", label: "Torre de Controle", icon: LayoutDashboard },
   { href: "/integrations", label: "Integrações", icon: Plug },
 ];
 
-export default function NavBar() {
+export default function NavBar({ isStaff }: { isStaff: boolean }) {
   const pathname = usePathname();
+  const [isPending, startTransition] = useTransition();
+  const links = isStaff ? [...PUBLIC_LINKS, ...STAFF_LINKS] : PUBLIC_LINKS;
 
   return (
     <header className="sticky top-0 z-40 border-b border-slate-200 bg-white/90 backdrop-blur">
@@ -25,7 +39,7 @@ export default function NavBar() {
           <span className="hidden sm:inline">Torre de Controle</span>
         </Link>
         <nav className="flex items-center gap-1">
-          {LINKS.map(({ href, label, icon: Icon, exact }) => {
+          {links.map(({ href, label, icon: Icon, exact }) => {
             const active = exact ? pathname === href : pathname.startsWith(href);
             return (
               <Link
@@ -43,6 +57,16 @@ export default function NavBar() {
               </Link>
             );
           })}
+          {isStaff && (
+            <button
+              onClick={() => startTransition(() => logoutAction())}
+              disabled={isPending}
+              className="ml-1 flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-sm font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 disabled:opacity-60 sm:px-3"
+            >
+              <LogOut size={16} />
+              <span className="hidden md:inline">Sair</span>
+            </button>
+          )}
         </nav>
       </div>
     </header>
