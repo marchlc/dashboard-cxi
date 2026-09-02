@@ -1,11 +1,11 @@
 export type ServiceType =
-  | "Manutenção Preventiva"
-  | "Reparo Mecânico"
-  | "Funilaria e Pintura"
-  | "Diagnóstico"
+  | "Preventive Maintenance"
+  | "Mechanical Repair"
+  | "Body & Paint"
+  | "Diagnostics"
   | "Recall"
-  | "Garantia"
-  | "Revisão Programada";
+  | "Warranty"
+  | "Scheduled Maintenance";
 
 export type OrderStatus =
   | "scheduled"
@@ -39,7 +39,7 @@ export interface Technician {
   name: string;
   specialty: string;
   color: string;
-  active: boolean;
+  available: boolean;
 }
 
 export interface Customer {
@@ -58,7 +58,7 @@ export interface Vehicle {
 
 export interface ServiceOrder {
   id: string;
-  roNumber: string;
+  orderNumber: string;
   dmsSourceId: string;
   customer: Customer;
   vehicle: Vehicle;
@@ -68,7 +68,7 @@ export interface ServiceOrder {
   technicianId: string | null;
   status: OrderStatus;
   estimatedMinutes: number;
-  checkInAt: string | null;
+  checkedInAt: string | null;
   promisedAt: string | null;
   completedAt: string | null;
   laborLines: LaborLine[];
@@ -78,22 +78,13 @@ export interface ServiceOrder {
   history: StatusEvent[];
 }
 
-export interface ConnectorStatus {
-  id: string;
-  name: string;
-  category: "DMS" | "Pagamento" | "Mobilidade" | "Peças";
-  connected: boolean;
-  lastSync: string;
-  detail: string;
-}
-
 /**
- * What a customer is allowed to see for their own order — deliberately a
- * subset of ServiceOrder (no DMS ids, no full VIN, no other customers' data,
- * no internal notes/history).
+ * What a customer is allowed to see for their own repair order — deliberately
+ * a subset of ServiceOrder (no DMS ids, no full VIN, no other customers' data,
+ * no internal notes or history).
  */
 export interface CustomerOrderView {
-  roNumber: string;
+  orderNumber: string;
   vehicle: {
     year: number;
     make: string;
@@ -105,7 +96,7 @@ export interface CustomerOrderView {
   advisor: string;
   status: OrderStatus;
   estimatedMinutes: number;
-  checkInAt: string | null;
+  checkedInAt: string | null;
   promisedAt: string | null;
   totalAmount: number;
   paymentStatus: PaymentStatus;

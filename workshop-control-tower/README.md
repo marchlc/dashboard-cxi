@@ -1,103 +1,113 @@
-# Torre de Controle — Pós-Vendas
+# Service Control Tower
 
-Protótipo comercial de uma torre de controle para a oficina de concessionárias
-de veículos. Acompanha cada ordem de serviço (OS) da entrada até a entrega —
-tipo de serviço, técnico responsável, tempo estimado vs. realizado — e
-compartilha esse status com o cliente em um portal próprio, com pagamento
-online e solicitação de corrida.
+A control tower for the service department of a car dealership. It follows every
+repair order from check-in to delivery — service type, assigned technician,
+promised vs. actual time — and shares that status with the customer through a
+portal where they can pay online and request a ride.
 
-Este é um **piloto para demonstração comercial**: os dados são fictícios e as
-integrações (DMS, pagamento, mobilidade) são simuladas por trás de uma camada
-de conectores, pensada para que, em produção, cada uma seja substituída pela
-integração real com o DMS e demais sistemas já usados pela concessionária
-(ex.: Tekion, CDK, Reynolds & Reynolds, gateway de pagamento, Uber for
-Business).
+This is a **commercial pilot**: the repair orders are sample data and the
+connectors (DMS, payments, mobility, parts) are simulated behind a connector
+layer, so each one can be pointed at the real system a dealership already runs
+(Tekion, CDK, Reynolds & Reynolds, a payment processor, Uber for Business).
 
-## Áreas do app
+## Install it yourself
 
-- **`/`** — página institucional para apresentar o produto (pública).
-- **`/login`** — acesso da equipe da concessionária.
-- **`/tower`** — torre de controle (requer login): KPIs da oficina, funil por
-  etapa, tabela de OS com filtros, painel de detalhe por OS (avançar etapa,
-  atribuir técnico, cobrar pagamento).
-- **`/integrations`** — status dos conectores (DMS, pagamento, mobilidade,
-  peças) que a torre de controle se integraria em produção (requer login).
-- **`/portal`** e **`/portal/[ro]`** — portal do cliente (público, mas cada OS
-  exige verificação): consulta por número da OS + últimos 4 dígitos do
-  telefone, linha do tempo do serviço, pagamento online (Pix/cartão
-  simulados) e solicitação de corrida.
-
-## Segurança
-
-O app foi desenhado para que dados de uma OS — do dealer e do cliente — só
-cheguem a quem tem autorização para vê-los, tanto no servidor quanto no
-navegador:
-
-- **Nenhum dado sensível vive no cliente.** As ordens de serviço ficam
-  apenas no servidor (`src/server/db.ts`); o navegador só recebe o que a tela
-  atual precisa mostrar. Não há mais `localStorage`/estado global com a base
-  inteira, como em uma primeira versão deste protótipo — cada visitante só
-  recebe a fração de dados autorizada para ele.
-- **Torre de controle exige login.** Sessão assinada (HMAC) em cookie
-  `httpOnly`, verificada tanto no `proxy.ts` (redireciona cedo, por UX) quanto
-  dentro de cada Server Action e função do DAL (`src/server/dal.ts`) que toca
-  dados — a proteção não depende de um único ponto.
-- **Portal do cliente exige RO + telefone.** Sem isso, `/portal/[ro]` nunca
-  revela dados — inclusive para outra OS enquanto uma já está verificada
-  (sessão do portal é assinada e amarrada a um único número de OS, expira em
-  45 min). O que a tela do cliente recebe é um DTO enxuto
-  (`CustomerOrderView`): sem VIN completo, sem IDs internos do DMS, sem dados
-  de outros clientes.
-- **Toda mutação é uma Server Action** (`src/server/actions.ts`) — nunca uma
-  rota de API aberta. Isso dá, de graça, verificação de método (só `POST`) e
-  checagem de `Origin`/`Host` pelo Next.js (proteção contra CSRF).
-- **Validação de entrada com `zod`** em todo limite do servidor
-  (`src/server/validation.ts`): login, consulta do portal, IDs de OS/técnico.
-- **Rate limiting** (`src/server/rate-limit.ts`) em login e consulta do
-  portal, para dificultar força bruta.
-- **Cabeçalhos de segurança**: CSP estrita com nonce por requisição (gerada
-  em `src/proxy.ts`), `X-Frame-Options`, `X-Content-Type-Options`,
-  `Referrer-Policy`, `Permissions-Policy` e HSTS (`next.config.ts`).
-- **Senhas com `scrypt`+salt**, comparação em tempo constante
-  (`src/server/crypto.ts`) — nunca texto puro.
-
-Isso não substitui uma auditoria de segurança completa antes de um piloto
-real com dados de clientes de verdade, mas cobre os vazamentos óbvios de um
-protótipo client-only: qualquer visitante lendo a base inteira pelo
-DevTools, ou acessando a OS de outra pessoa só trocando o número na URL.
-
-### Variáveis de ambiente
-
-| Variável | Obrigatória | Descrição |
-| --- | --- | --- |
-| `AUTH_SECRET` | Em produção | Segredo para assinar sessões. Gere com `openssl rand -base64 32`. Sem isso, o app recusa iniciar em produção. |
-| `AUTH_EMAIL` | Não | E-mail da conta de demonstração da equipe. Padrão: `gerente@oficina.demo`. |
-| `AUTH_PASSWORD` | Recomendada em produção | Senha da conta de demonstração. Sem ela, usa uma senha padrão — troque antes de qualquer apresentação real. |
-
-## Stack
-
-Next.js (App Router) + TypeScript + Tailwind CSS. Sem estado global no
-cliente: cada página busca os dados pelo servidor (Server Components) e toda
-mutação passa por Server Actions com sua própria checagem de autorização.
-
-## Rodando localmente
+No technician, no config files, no support ticket. The first time the app is
+opened it walks a service manager through setup:
 
 ```bash
 npm install
-npm run dev
-```
-
-Abra `http://localhost:3000`. Login padrão de demonstração:
-`gerente@oficina.demo` / `TorreControle#2026` (ou o que você definir em
-`AUTH_EMAIL`/`AUTH_PASSWORD`). Para reiniciar os dados de demonstração, use o
-botão "Reiniciar dados de demonstração" na torre de controle.
-
-## Build de produção
-
-```bash
-export AUTH_SECRET=$(openssl rand -base64 32)
-export AUTH_EMAIL="seu-email@dealer.com"
-export AUTH_PASSWORD="uma-senha-forte"
 npm run build
 npm run start
+```
+
+Open `http://localhost:3000` and the app sends you to the setup wizard:
+
+1. **Your dealership** — name and city, shown to customers tracking a service.
+2. **Your account** — the manager login for the control tower.
+3. **Connect systems** — pick your DMS, payment processor and ride partner, or
+   skip and connect them later from Integrations.
+
+Setup writes `.data/install.json` (owner-only permissions) and closes itself.
+From then on, everything is managed inside the app from **Integrations** —
+connect, disconnect, swap providers, rename the store.
+
+To start over on a test install, delete the `.data` folder and reload.
+
+## Where things are
+
+- **`/`** — overview page for the product (public).
+- **`/setup`** — the first-run installer; unreachable once setup is done.
+- **`/login`** — staff sign in.
+- **`/tower`** — the control tower (staff): shop KPIs, a stage filter, the
+  repair-order table, and a detail panel to move stages, assign a technician and
+  collect payment.
+- **`/integrations`** — self-service connectors and dealership details (staff).
+- **`/portal`** and **`/portal/[order]`** — the customer portal: look up an order
+  with the RO number plus the last 4 digits of the phone on file, follow the
+  service timeline, pay online and request a ride.
+
+## Security
+
+Repair-order data — the dealership's and the customer's — only reaches whoever
+is authorized to see it, on the server as well as in the browser:
+
+- **Nothing sensitive lives in the client.** Repair orders stay on the server
+  (`src/server/db.ts`); the browser only receives what the current screen shows.
+- **The control tower requires a login.** An HMAC-signed session in an
+  `httpOnly` cookie, checked both in `proxy.ts` (an early redirect, for UX) and
+  inside every Server Action and DAL function that touches data — protection
+  never depends on a single checkpoint.
+- **The portal requires order number + phone.** Without both, `/portal/[order]`
+  reveals nothing — including for a second order while another one is already
+  verified (a portal session is signed and bound to one order number, expiring
+  after 45 minutes). What the customer's screen receives is a trimmed DTO
+  (`CustomerOrderView`): no full VIN, no internal DMS ids, no other customers.
+- **Every mutation is a Server Action** (`src/server/actions.ts`), never an open
+  API route — which brings method checking (`POST` only) and Next.js's
+  `Origin`/`Host` comparison (CSRF protection) for free.
+- **Input validation with `zod`** at every server boundary
+  (`src/server/validation.ts`).
+- **Rate limiting** (`src/server/rate-limit.ts`) on sign in and portal lookups.
+- **Security headers**: a strict CSP with a per-request nonce (generated in
+  `src/proxy.ts`), plus `X-Frame-Options`, `X-Content-Type-Options`,
+  `Referrer-Policy`, `Permissions-Policy` and HSTS (`next.config.ts`).
+- **Passwords hashed with `scrypt`** and salt, compared in constant time
+  (`src/server/crypto.ts`).
+- **No usable credentials on disk.** Because connectors are simulated in this
+  pilot, only the last 4 characters of any API key you enter are stored.
+
+This is not a substitute for a full security audit before a pilot with real
+customer data, but it closes the obvious leaks: a visitor reading the whole
+database from DevTools, or opening someone else's repair order by editing the
+URL.
+
+### Optional environment variables
+
+The app needs none of these — the setup wizard covers everything. They exist for
+hosted demos and multi-instance deployments:
+
+| Variable | Purpose |
+| --- | --- |
+| `AUTH_SECRET` | Session signing key. Set it when running several instances so sessions survive across them. Otherwise the key generated at setup is used. |
+| `AUTH_EMAIL` / `AUTH_PASSWORD` | Skip the wizard and boot with a fixed staff account (handy for a shared demo). When set, in-app settings become read-only. |
+| `DEALERSHIP_NAME` / `DEALERSHIP_LOCATION` | Store details for that env-configured mode. |
+| `WORKSHOP_DATA_DIR` | Where `install.json` is written. Defaults to `.data` in the project folder. |
+
+> On a serverless host with an ephemeral filesystem, point `WORKSHOP_DATA_DIR`
+> at persistent storage or use the environment-variable mode above — otherwise
+> the install is lost when the instance recycles.
+
+## Stack
+
+Next.js (App Router) + TypeScript + Tailwind CSS. No client-side global state:
+pages load data through Server Components and every mutation goes through a
+Server Action with its own authorization check.
+
+## Development
+
+```bash
+npm run dev     # http://localhost:3000
+npm run lint
+npm run build
 ```

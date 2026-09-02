@@ -10,9 +10,15 @@ import {
   confirmPaymentAction,
   sendPaymentLinkAction,
 } from "@/server/actions";
-import { computeSla, formatMinutes } from "@/lib/sla";
+import { computeSla, formatCurrency, formatMinutes } from "@/lib/sla";
 import { STATUS_FLOW, statusIndex } from "@/lib/status";
 import type { ServiceOrder, Technician } from "@/lib/types";
+
+const PAYMENT_LABELS: Record<ServiceOrder["paymentStatus"], string> = {
+  not_sent: "No payment link sent yet",
+  pending: "Payment link sent — awaiting the customer",
+  paid: "Paid",
+};
 
 export default function OrderDrawer({
   order,
@@ -28,35 +34,31 @@ export default function OrderDrawer({
   const [isPending, startTransition] = useTransition();
 
   const sla = computeSla(order);
-  const idx = statusIndex(order.status);
-  const nextStep = STATUS_FLOW[idx + 1];
-  const isFinal = idx === STATUS_FLOW.length - 1;
+  const index = statusIndex(order.status);
+  const nextStep = STATUS_FLOW[index + 1];
+  const isFinalStage = index === STATUS_FLOW.length - 1;
 
   function run(action: () => Promise<ServiceOrder>) {
     startTransition(async () => {
-      const updated = await action();
-      onUpdate(updated);
+      onUpdate(await action());
     });
   }
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end">
-      <button
-        aria-label="Fechar"
-        onClick={onClose}
-        className="absolute inset-0 bg-slate-900/40"
-      />
-      <div className="relative flex h-full w-full max-w-lg flex-col overflow-y-auto bg-white shadow-2xl">
-        <div className="flex items-start justify-between border-b border-slate-200 px-5 py-4">
+      <button aria-label="Close" onClick={onClose} className="absolute inset-0 bg-ink/25" />
+
+      <div className="relative flex h-full w-full max-w-lg flex-col overflow-y-auto bg-surface shadow-2xl">
+        <div className="flex items-start justify-between border-b border-line px-5 py-4">
           <div>
-            <h2 className="text-lg font-semibold text-slate-900">{order.roNumber}</h2>
-            <p className="text-sm text-slate-500">
+            <h2 className="text-lg font-semibold text-ink">{order.orderNumber}</h2>
+            <p className="text-sm text-ink-soft">
               {order.vehicle.year} {order.vehicle.make} {order.vehicle.model} · {order.vehicle.plate}
             </p>
           </div>
           <button
             onClick={onClose}
-            className="rounded-md p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+            className="rounded-lg p-1.5 text-ink-faint hover:bg-canvas hover:text-ink"
           >
             <X size={18} />
           </button>
@@ -64,134 +66,144 @@ export default function OrderDrawer({
 
         <div className="flex-1 space-y-6 px-5 py-5">
           <section>
-            <div className="mb-2 flex items-center justify-between">
-              <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">Status</h3>
+            <div className="mb-2.5 flex items-center justify-between">
+              <h3 className="text-xs font-semibold uppercase tracking-wide text-ink-faint">Stage</h3>
               <SlaBadge sla={sla} />
             </div>
             <ol className="space-y-2">
               {STATUS_FLOW.map((step, i) => {
-                const done = i <= idx;
+                const done = i <= index;
                 return (
-                  <li key={step.key} className="flex items-center gap-2 text-sm">
+                  <li key={step.key} className="flex items-center gap-2.5 text-sm">
                     <span
-                      className={`h-2 w-2 shrink-0 rounded-full ${
-                        done ? "bg-slate-900" : "bg-slate-200"
-                      }`}
+                      className={`h-2 w-2 shrink-0 rounded-full ${done ? "bg-brand-600" : "bg-line-strong"}`}
                     />
-                    <span className={done ? "text-slate-800" : "text-slate-400"}>{step.label}</span>
+                    <span className={done ? "text-ink" : "text-ink-faint"}>{step.label}</span>
                   </li>
                 );
               })}
             </ol>
-            {!isFinal && (
+            {!isFinalStage && (
               <button
                 onClick={() => run(() => advanceStatusAction(order.id))}
                 disabled={isPending}
-                className="mt-3 flex w-full items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60"
+                className="mt-4 flex w-full items-center justify-center gap-2 rounded-lg bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-60"
               >
-                Avançar para &quot;{nextStep.label}&quot;
+                Move to &quot;{nextStep.label}&quot;
                 <ArrowRight size={15} />
               </button>
             )}
           </section>
 
           <section>
-            <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Tempo</h3>
+            <h3 className="mb-2.5 text-xs font-semibold uppercase tracking-wide text-ink-faint">
+              Time
+            </h3>
             <div className="grid grid-cols-2 gap-3 text-sm">
-              <div className="rounded-lg bg-slate-50 p-3">
-                <p className="text-xs text-slate-500">Estimado</p>
-                <p className="font-semibold text-slate-800">{formatMinutes(order.estimatedMinutes)}</p>
+              <div className="rounded-lg bg-canvas p-3.5">
+                <p className="text-xs text-ink-faint">Promised</p>
+                <p className="font-semibold text-ink">{formatMinutes(order.estimatedMinutes)}</p>
               </div>
-              <div className="rounded-lg bg-slate-50 p-3">
-                <p className="text-xs text-slate-500">Realizado até agora</p>
-                <p className="font-semibold text-slate-800">{formatMinutes(sla.elapsedMinutes)}</p>
+              <div className="rounded-lg bg-canvas p-3.5">
+                <p className="text-xs text-ink-faint">Actual so far</p>
+                <p className="font-semibold text-ink">{formatMinutes(sla.elapsedMinutes)}</p>
               </div>
             </div>
           </section>
 
           <section>
-            <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Técnico Responsável</h3>
+            <h3 className="mb-2.5 text-xs font-semibold uppercase tracking-wide text-ink-faint">
+              Assigned technician
+            </h3>
             <select
               value={order.technicianId ?? ""}
               onChange={(e) => run(() => assignTechnicianAction(order.id, e.target.value))}
               disabled={isPending}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm disabled:opacity-60"
+              className="w-full rounded-lg border border-line bg-surface px-3.5 py-2.5 text-sm text-ink focus:border-brand-400 focus:outline-none disabled:opacity-60"
             >
               <option value="" disabled>
-                Selecionar técnico
+                Choose a technician
               </option>
-              {technicians.map((t) => (
-                <option key={t.id} value={t.id} disabled={!t.active}>
-                  {t.name} — {t.specialty}
-                  {!t.active ? " (indisponível)" : ""}
+              {technicians.map((technician) => (
+                <option key={technician.id} value={technician.id} disabled={!technician.available}>
+                  {technician.name} — {technician.specialty}
+                  {!technician.available ? " (unavailable)" : ""}
                 </option>
               ))}
             </select>
           </section>
 
           <section>
-            <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Itens da OS</h3>
-            <ul className="divide-y divide-slate-100 rounded-lg border border-slate-200">
+            <h3 className="mb-2.5 text-xs font-semibold uppercase tracking-wide text-ink-faint">
+              Line items
+            </h3>
+            <ul className="divide-y divide-line rounded-lg border border-line">
               {order.laborLines.map((line) => (
-                <li key={line.id} className="flex items-center justify-between px-3 py-2 text-sm">
-                  <span className="text-slate-700">{line.description}</span>
-                  <span className="text-xs text-slate-500">{formatMinutes(line.estimatedMinutes)}</span>
+                <li key={line.id} className="flex items-center justify-between px-3.5 py-2.5 text-sm">
+                  <span className="text-ink-soft">{line.description}</span>
+                  <span className="text-xs text-ink-faint">
+                    {formatMinutes(line.estimatedMinutes)}
+                  </span>
                 </li>
               ))}
             </ul>
           </section>
 
           <section>
-            <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Cliente</h3>
-            <div className="rounded-lg bg-slate-50 p-3 text-sm">
-              <p className="font-medium text-slate-800">{order.customer.name}</p>
-              <p className="text-slate-500">{order.customer.phone}</p>
-              <p className="text-slate-500">{order.customer.email}</p>
+            <h3 className="mb-2.5 text-xs font-semibold uppercase tracking-wide text-ink-faint">
+              Customer
+            </h3>
+            <div className="rounded-lg bg-canvas p-3.5 text-sm">
+              <p className="font-medium text-ink">{order.customer.name}</p>
+              <p className="text-ink-soft">{order.customer.phone}</p>
+              <p className="text-ink-soft">{order.customer.email}</p>
             </div>
           </section>
 
           <section>
-            <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Pagamento</h3>
-            <div className="flex items-center justify-between rounded-lg bg-slate-50 p-3 text-sm">
+            <h3 className="mb-2.5 text-xs font-semibold uppercase tracking-wide text-ink-faint">
+              Payment
+            </h3>
+            <div className="flex items-center justify-between gap-3 rounded-lg bg-canvas p-3.5 text-sm">
               <div>
-                <p className="font-semibold text-slate-800">
-                  {order.totalAmount.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}
-                </p>
-                <p className="text-xs text-slate-500 capitalize">{order.paymentStatus.replace("_", " ")}</p>
+                <p className="font-semibold text-ink">{formatCurrency(order.totalAmount)}</p>
+                <p className="text-xs text-ink-faint">{PAYMENT_LABELS[order.paymentStatus]}</p>
               </div>
               {order.paymentStatus === "not_sent" && (
                 <button
                   onClick={() => run(() => sendPaymentLinkAction(order.id))}
                   disabled={isPending}
-                  className="rounded-md bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-60"
+                  className="shrink-0 rounded-lg bg-brand-600 px-3 py-2 text-xs font-semibold text-white hover:bg-brand-700 disabled:opacity-60"
                 >
-                  Enviar link de pagamento
+                  Send payment link
                 </button>
               )}
               {order.paymentStatus === "pending" && (
                 <button
                   onClick={() => run(() => confirmPaymentAction(order.id))}
                   disabled={isPending}
-                  className="rounded-md bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-60"
+                  className="shrink-0 rounded-lg bg-success-600 px-3 py-2 text-xs font-semibold text-white hover:bg-success-700 disabled:opacity-60"
                 >
-                  Simular pagamento confirmado
+                  Mark as paid
                 </button>
               )}
             </div>
           </section>
 
-          <Link
-            href={`/portal?ro=${encodeURIComponent(order.roNumber)}`}
-            target="_blank"
-            className="flex items-center justify-center gap-2 rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
-          >
-            Testar o portal do cliente
-            <ExternalLink size={14} />
-          </Link>
-          <p className="text-center text-[11px] text-slate-400">
-            O portal exige os 4 últimos dígitos do telefone do cliente ({order.customer.phone.slice(-4)}) —
-            a mesma verificação que o cliente real precisa passar.
-          </p>
+          <div>
+            <Link
+              href={`/portal?order=${encodeURIComponent(order.orderNumber)}`}
+              target="_blank"
+              className="flex items-center justify-center gap-2 rounded-lg border border-line-strong px-4 py-2.5 text-sm font-medium text-ink hover:bg-canvas"
+            >
+              Try the customer portal
+              <ExternalLink size={14} />
+            </Link>
+            <p className="mt-2 text-center text-xs text-ink-faint">
+              The portal asks for the last 4 digits of the customer&apos;s phone (
+              {order.customer.phone.slice(-4)}) — the same check a real customer goes through.
+            </p>
+          </div>
         </div>
       </div>
     </div>

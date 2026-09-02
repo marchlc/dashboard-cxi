@@ -3,20 +3,55 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import * as dal from "./dal";
-import { getDb } from "./db";
+import { completeInstall, getInstallState, isInstalled } from "./config";
 import { verifyPassword } from "./crypto";
 import { getClientIp } from "./request";
 import { rateLimit } from "./rate-limit";
+import { createStaffSession, clearStaffSession, createPortalSession } from "./session";
 import {
-  createEmployeeSession,
-  clearEmployeeSession,
-  createPortalSession,
-} from "./session";
-import { loginSchema, portalLookupSchema, orderIdSchema, technicianIdSchema, roParamSchema } from "./validation";
+  connectorSchema,
+  dealershipSchema,
+  loginSchema,
+  orderIdSchema,
+  orderNumberSchema,
+  portalLookupSchema,
+  setupSchema,
+  technicianIdSchema,
+} from "./validation";
 import type { CustomerOrderView, ServiceOrder } from "@/lib/types";
 
 export interface FormActionState {
   error?: string;
+}
+
+/* ---------------------------------------------------------------------- */
+/* First-run setup                                                         */
+/* ---------------------------------------------------------------------- */
+
+export interface SetupInput {
+  dealershipName: string;
+  dealershipLocation: string;
+  adminName: string;
+  adminEmail: string;
+  adminPassword: string;
+  connectors: Array<{ id: string; provider: string | null; apiKey: string | null }>;
+}
+
+export async function completeSetupAction(input: SetupInput): Promise<FormActionState> {
+  if (isInstalled()) return { error: "This workspace is already set up." };
+
+  const parsed = setupSchema.safeParse(input);
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? "Check the highlighted fields." };
+  }
+
+  const connectors = input.connectors
+    .map((connector) => connectorSchema.safeParse(connector))
+    .flatMap((result) => (result.success ? [result.data] : []));
+
+  completeInstall({ ...parsed.data, connectors });
+  await createStaffSession(parsed.data.adminEmail);
+  redirect("/tower");
 }
 
 /* ---------------------------------------------------------------------- */
@@ -31,24 +66,25 @@ export async function loginAction(
     email: formData.get("email"),
     password: formData.get("password"),
   });
-  if (!parsed.success) return { error: "Informe um e-mail e senha válidos." };
+  if (!parsed.success) return { error: "Enter a valid email and password." };
 
   const ip = await getClientIp();
   if (!rateLimit(`login:${ip}`, 5, 15 * 60_000)) {
-    return { error: "Muitas tentativas. Aguarde alguns minutos e tente novamente." };
+    return { error: "Too many attempts. Try again in a few minutes." };
   }
 
-  const { employee } = getDb();
+  const admin = getInstallState().admin;
   const { email, password } = parsed.data;
-  const valid = email === employee.email && verifyPassword(password, employee.salt, employee.hash);
-  if (!valid) return { error: "E-mail ou senha incorretos." };
+  const valid =
+    !!admin && email === admin.email && verifyPassword(password, admin.salt, admin.hash);
+  if (!valid) return { error: "That email and password don't match." };
 
-  await createEmployeeSession(email);
+  await createStaffSession(email);
   redirect("/tower");
 }
 
 export async function logoutAction(): Promise<void> {
-  await clearEmployeeSession();
+  await clearStaffSession();
   redirect("/login");
 }
 
@@ -61,44 +97,46 @@ export async function portalLookupAction(
   formData: FormData
 ): Promise<FormActionState> {
   const parsed = portalLookupSchema.safeParse({
-    ro: formData.get("ro"),
+    orderNumber: formData.get("orderNumber"),
     phoneLast4: formData.get("phoneLast4"),
   });
   if (!parsed.success) {
-    return { error: parsed.error.issues[0]?.message ?? "Dados inválidos." };
+    return { error: parsed.error.issues[0]?.message ?? "Check the details you entered." };
   }
 
   const ip = await getClientIp();
   if (!rateLimit(`portal-lookup:${ip}`, 8, 15 * 60_000)) {
-    return { error: "Muitas tentativas. Aguarde alguns minutos e tente novamente." };
+    return { error: "Too many attempts. Try again in a few minutes." };
   }
 
-  const ro = parsed.data.ro.startsWith("RO-") ? parsed.data.ro : `RO-${parsed.data.ro}`;
-  const order = dal.verifyCustomerLookup(ro, parsed.data.phoneLast4);
+  const normalized = parsed.data.orderNumber.startsWith("RO-")
+    ? parsed.data.orderNumber
+    : `RO-${parsed.data.orderNumber}`;
+  const order = dal.verifyCustomerLookup(normalized, parsed.data.phoneLast4);
   if (!order) {
-    return { error: "Não encontramos uma OS com esse número e telefone. Confira os dados." };
+    return { error: "We couldn't find a repair order with those details. Please check and try again." };
   }
 
-  await createPortalSession(order.roNumber);
-  redirect(`/portal/${order.roNumber}`);
+  await createPortalSession(order.orderNumber);
+  redirect(`/portal/${order.orderNumber}`);
 }
 
-export async function payAsCustomerAction(ro: string): Promise<CustomerOrderView> {
-  const safeRo = roParamSchema.parse(ro);
-  const result = await dal.payOrderAsCustomer(safeRo);
-  revalidatePath(`/portal/${safeRo}`);
+export async function payAsCustomerAction(orderNumber: string): Promise<CustomerOrderView> {
+  const safeNumber = orderNumberSchema.parse(orderNumber);
+  const result = await dal.payOrderAsCustomer(safeNumber);
+  revalidatePath(`/portal/${safeNumber}`);
   return result;
 }
 
-export async function requestRideAction(ro: string): Promise<CustomerOrderView> {
-  const safeRo = roParamSchema.parse(ro);
-  const result = await dal.requestRideAsCustomer(safeRo);
-  revalidatePath(`/portal/${safeRo}`);
+export async function requestRideAction(orderNumber: string): Promise<CustomerOrderView> {
+  const safeNumber = orderNumberSchema.parse(orderNumber);
+  const result = await dal.requestRideAsCustomer(safeNumber);
+  revalidatePath(`/portal/${safeNumber}`);
   return result;
 }
 
 /* ---------------------------------------------------------------------- */
-/* Control Tower (employee)                                                */
+/* Control Tower (staff)                                                   */
 /* ---------------------------------------------------------------------- */
 
 export async function advanceStatusAction(orderId: string): Promise<ServiceOrder> {
@@ -108,7 +146,10 @@ export async function advanceStatusAction(orderId: string): Promise<ServiceOrder
   return result;
 }
 
-export async function assignTechnicianAction(orderId: string, technicianId: string): Promise<ServiceOrder> {
+export async function assignTechnicianAction(
+  orderId: string,
+  technicianId: string
+): Promise<ServiceOrder> {
   const id = orderIdSchema.parse(orderId);
   const techId = technicianIdSchema.parse(technicianId);
   const result = await dal.assignTechnician(id, techId);
@@ -130,7 +171,50 @@ export async function confirmPaymentAction(orderId: string): Promise<ServiceOrde
   return result;
 }
 
-export async function resetDemoAction(): Promise<void> {
-  await dal.resetDemoData();
+export async function resetSampleDataAction(): Promise<void> {
+  await dal.resetSampleData();
   revalidatePath("/tower");
+}
+
+/* ---------------------------------------------------------------------- */
+/* Integrations (staff, self-service)                                      */
+/* ---------------------------------------------------------------------- */
+
+export async function saveIntegrationAction(
+  id: string,
+  provider: string | null,
+  apiKey: string | null
+): Promise<FormActionState> {
+  const parsed = connectorSchema.safeParse({ id, provider, apiKey });
+  if (!parsed.success) return { error: "Check the integration details." };
+
+  try {
+    await dal.connectIntegration(parsed.data.id, parsed.data.provider, parsed.data.apiKey);
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : "Couldn't save this integration." };
+  }
+  revalidatePath("/integrations");
+  return {};
+}
+
+export async function saveDealershipAction(
+  _prev: FormActionState,
+  formData: FormData
+): Promise<FormActionState> {
+  const parsed = dealershipSchema.safeParse({
+    name: formData.get("name"),
+    location: formData.get("location"),
+  });
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? "Check the highlighted fields." };
+  }
+
+  try {
+    await dal.updateDealershipProfile(parsed.data);
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : "Couldn't save these details." };
+  }
+  revalidatePath("/integrations");
+  revalidatePath("/tower");
+  return {};
 }

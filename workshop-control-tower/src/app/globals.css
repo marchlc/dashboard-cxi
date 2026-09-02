@@ -1,8 +1,49 @@
 @import "tailwindcss";
 
-@theme inline {
+/*
+ * Light, calm palette: a trustworthy teal-blue brand over soft blue-grey
+ * neutrals. Semantic colors (success / caution / alert) stay muted so a busy
+ * service board never feels alarming.
+ */
+@theme {
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
+
+  --color-canvas: #f3f7fa;
+  --color-surface: #ffffff;
+  --color-surface-soft: #f8fbfc;
+
+  --color-line: #dde8ef;
+  --color-line-strong: #c3d6e1;
+
+  --color-ink: #16323f;
+  --color-ink-soft: #4a6779;
+  --color-ink-faint: #7d97a7;
+
+  --color-brand-50: #eef6fa;
+  --color-brand-100: #d9ecf4;
+  --color-brand-200: #b5d9e8;
+  --color-brand-300: #83bcd5;
+  --color-brand-400: #4b9cbd;
+  --color-brand-500: #2585ab;
+  --color-brand-600: #166d90;
+  --color-brand-700: #115876;
+  --color-brand-800: #0f475f;
+
+  --color-success-50: #e9f6f0;
+  --color-success-100: #d2ecdf;
+  --color-success-600: #1a8763;
+  --color-success-700: #146c50;
+
+  --color-caution-50: #fdf4e6;
+  --color-caution-100: #f9e7c8;
+  --color-caution-600: #b07714;
+  --color-caution-700: #8d5f10;
+
+  --color-alert-50: #fceeec;
+  --color-alert-100: #f7dbd7;
+  --color-alert-600: #c05243;
+  --color-alert-700: #9c4034;
 }
 
 html {
@@ -14,10 +55,18 @@ body {
 }
 
 ::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+  width: 9px;
+  height: 9px;
 }
 ::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
+  background: var(--color-line-strong);
   border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--color-brand-300);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-brand-500);
+  outline-offset: 2px;
 }

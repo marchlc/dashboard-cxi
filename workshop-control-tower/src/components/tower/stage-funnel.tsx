@@ -13,36 +13,31 @@ export default function StageFunnel({
   activeFilter: OrderStatus | "all";
   onSelect: (status: OrderStatus | "all") => void;
 }) {
-  const counts = STATUS_FLOW.reduce<Record<string, number>>((acc, s) => {
-    acc[s.key] = orders.filter((o) => o.status === s.key).length;
+  const counts = STATUS_FLOW.reduce<Record<string, number>>((acc, step) => {
+    acc[step.key] = orders.filter((o) => o.status === step.key).length;
     return acc;
   }, {});
 
+  const chipClass = (selected: boolean) =>
+    clsx(
+      "shrink-0 rounded-full px-3 py-1.5 text-xs font-semibold transition-colors",
+      selected
+        ? "bg-brand-600 text-white"
+        : "bg-canvas text-ink-soft hover:bg-brand-50 hover:text-brand-700"
+    );
+
   return (
-    <div className="flex flex-wrap items-center gap-2 overflow-x-auto rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
-      <button
-        onClick={() => onSelect("all")}
-        className={clsx(
-          "shrink-0 rounded-full px-3 py-1.5 text-xs font-semibold transition-colors",
-          activeFilter === "all"
-            ? "bg-slate-900 text-white"
-            : "bg-slate-100 text-slate-600 hover:bg-slate-200"
-        )}
-      >
-        Todas ({orders.length})
+    <div className="flex flex-wrap items-center gap-2 overflow-x-auto rounded-xl border border-line bg-surface p-3 shadow-sm">
+      <button onClick={() => onSelect("all")} className={chipClass(activeFilter === "all")}>
+        All ({orders.length})
       </button>
-      {STATUS_FLOW.map((s) => (
+      {STATUS_FLOW.map((step) => (
         <button
-          key={s.key}
-          onClick={() => onSelect(s.key)}
-          className={clsx(
-            "shrink-0 rounded-full px-3 py-1.5 text-xs font-semibold transition-colors",
-            activeFilter === s.key
-              ? "bg-slate-900 text-white"
-              : "bg-slate-100 text-slate-600 hover:bg-slate-200"
-          )}
+          key={step.key}
+          onClick={() => onSelect(step.key)}
+          className={chipClass(activeFilter === step.key)}
         >
-          {s.label} ({counts[s.key] ?? 0})
+          {step.label} ({counts[step.key] ?? 0})
         </button>
       ))}
     </div>

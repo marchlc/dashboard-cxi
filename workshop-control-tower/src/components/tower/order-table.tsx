@@ -7,9 +7,15 @@ import { statusLabel } from "@/lib/status";
 import type { ServiceOrder, Technician } from "@/lib/types";
 
 function technicianName(technicians: Technician[], id: string | null) {
-  if (!id) return "Não atribuído";
+  if (!id) return "Unassigned";
   return technicians.find((t) => t.id === id)?.name ?? "—";
 }
+
+const PAYMENT_BADGES: Record<ServiceOrder["paymentStatus"], { label: string; className: string }> = {
+  paid: { label: "Paid", className: "bg-success-50 text-success-700" },
+  pending: { label: "Awaiting payment", className: "bg-caution-50 text-caution-700" },
+  not_sent: { label: "—", className: "bg-canvas text-ink-faint" },
+};
 
 export default function OrderTable({
   orders,
@@ -22,74 +28,66 @@ export default function OrderTable({
 }) {
   if (orders.length === 0) {
     return (
-      <div className="rounded-xl border border-dashed border-slate-300 bg-white p-10 text-center text-sm text-slate-500">
-        Nenhuma ordem de serviço nesta etapa.
+      <div className="rounded-xl border border-dashed border-line-strong bg-surface p-10 text-center text-sm text-ink-soft">
+        No repair orders in this stage.
       </div>
     );
   }
 
   return (
-    <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
+    <div className="overflow-x-auto rounded-xl border border-line bg-surface shadow-sm">
       <table className="w-full min-w-[900px] text-left text-sm">
         <thead>
-          <tr className="border-b border-slate-200 bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
-            <th className="px-4 py-3 font-medium">OS</th>
-            <th className="px-4 py-3 font-medium">Cliente / Veículo</th>
-            <th className="px-4 py-3 font-medium">Tipo de Serviço</th>
-            <th className="px-4 py-3 font-medium">Técnico</th>
-            <th className="px-4 py-3 font-medium">Etapa</th>
-            <th className="px-4 py-3 font-medium">SLA</th>
-            <th className="px-4 py-3 font-medium">Pagamento</th>
+          <tr className="border-b border-line bg-surface-soft text-xs uppercase tracking-wide text-ink-faint">
+            <th className="px-4 py-3 font-medium">Order</th>
+            <th className="px-4 py-3 font-medium">Customer / Vehicle</th>
+            <th className="px-4 py-3 font-medium">Service</th>
+            <th className="px-4 py-3 font-medium">Technician</th>
+            <th className="px-4 py-3 font-medium">Stage</th>
+            <th className="px-4 py-3 font-medium">Promised time</th>
+            <th className="px-4 py-3 font-medium">Payment</th>
           </tr>
         </thead>
         <tbody>
           {orders.map((order) => {
             const sla = computeSla(order);
+            const payment = PAYMENT_BADGES[order.paymentStatus];
             return (
               <tr
                 key={order.id}
                 onClick={() => onOpen(order)}
-                className="cursor-pointer border-b border-slate-100 transition-colors last:border-0 hover:bg-slate-50"
+                className="cursor-pointer border-b border-line/70 transition-colors last:border-0 hover:bg-brand-50/50"
               >
                 <td className="px-4 py-3 align-top">
-                  <div className="flex items-center gap-1.5 font-semibold text-slate-900">
+                  <div className="flex items-center gap-1.5 font-semibold text-ink">
                     {order.priority === "urgent" && (
-                      <AlertTriangle size={14} className="text-red-500" />
+                      <AlertTriangle size={14} className="text-alert-600" />
                     )}
-                    {order.roNumber}
+                    {order.orderNumber}
                   </div>
-                  <div className="text-xs text-slate-400">{order.dmsSourceId}</div>
+                  <div className="text-xs text-ink-faint">{order.dmsSourceId}</div>
                 </td>
                 <td className="px-4 py-3 align-top">
-                  <div className="font-medium text-slate-800">{order.customer.name}</div>
-                  <div className="text-xs text-slate-500">
-                    {order.vehicle.year} {order.vehicle.make} {order.vehicle.model} · {order.vehicle.plate}
+                  <div className="font-medium text-ink">{order.customer.name}</div>
+                  <div className="text-xs text-ink-soft">
+                    {order.vehicle.year} {order.vehicle.make} {order.vehicle.model} ·{" "}
+                    {order.vehicle.plate}
                   </div>
                 </td>
-                <td className="px-4 py-3 align-top text-slate-700">{order.serviceType}</td>
-                <td className="px-4 py-3 align-top text-slate-700">
+                <td className="px-4 py-3 align-top text-ink-soft">{order.serviceType}</td>
+                <td className="px-4 py-3 align-top text-ink-soft">
                   {technicianName(technicians, order.technicianId)}
                 </td>
-                <td className="px-4 py-3 align-top text-slate-700">{statusLabel(order.status)}</td>
+                <td className="px-4 py-3 align-top text-ink-soft">{statusLabel(order.status)}</td>
                 <td className="px-4 py-3 align-top">
                   <SlaBadge sla={sla} />
                 </td>
                 <td className="px-4 py-3 align-top">
-                  {order.paymentStatus === "paid" && (
-                    <span className="rounded-full bg-emerald-50 px-2 py-1 text-xs font-medium text-emerald-700">
-                      Pago
-                    </span>
-                  )}
-                  {order.paymentStatus === "pending" && (
-                    <span className="rounded-full bg-amber-50 px-2 py-1 text-xs font-medium text-amber-700">
-                      Pendente
-                    </span>
-                  )}
-                  {order.paymentStatus === "not_sent" && (
-                    <span className="rounded-full bg-slate-100 px-2 py-1 text-xs font-medium text-slate-500">
-                      —
-                    </span>
-                  )}
+                  <span
+                    className={`rounded-full px-2.5 py-1 text-xs font-medium ${payment.className}`}
+                  >
+                    {payment.label}
+                  </span>
                 </td>
               </tr>
             );

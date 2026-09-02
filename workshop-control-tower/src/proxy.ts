@@ -1,11 +1,13 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { verify } from "@/server/crypto";
+import { isInstalled } from "@/server/config";
 
-const PROTECTED_PREFIXES = ["/tower", "/integrations"];
+const STAFF_ONLY_PREFIXES = ["/tower", "/integrations"];
 
-// UX-level guards only — every Server Action re-checks the session itself
-// (see src/server/session.ts), since Proxy is not a substitute for that.
+// Routing guards only — every Server Action re-checks setup state and session
+// itself (see src/server/session.ts and src/server/config.ts), since Proxy is
+// not a substitute for that.
 export function proxy(request: NextRequest) {
   const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
   const isDev = process.env.NODE_ENV === "development";
@@ -27,21 +29,31 @@ export function proxy(request: NextRequest) {
   requestHeaders.set("x-nonce", nonce);
   requestHeaders.set("Content-Security-Policy", csp);
 
-  const pathname = request.nextUrl.pathname;
-  const isProtected = PROTECTED_PREFIXES.some((p) => pathname.startsWith(p));
+  const withCsp = (response: NextResponse) => {
+    response.headers.set("Content-Security-Policy", csp);
+    return response;
+  };
 
-  if (isProtected) {
+  const { pathname } = request.nextUrl;
+  const setUp = isInstalled();
+
+  // Before setup the only page that exists is the installer.
+  if (!setUp && pathname !== "/setup") {
+    return withCsp(NextResponse.redirect(new URL("/setup", request.url)));
+  }
+  // After setup the installer is closed for good.
+  if (setUp && pathname === "/setup") {
+    return withCsp(NextResponse.redirect(new URL("/tower", request.url)));
+  }
+
+  if (STAFF_ONLY_PREFIXES.some((prefix) => pathname.startsWith(prefix))) {
     const session = verify(request.cookies.get("tower_session")?.value);
     if (!session) {
-      const response = NextResponse.redirect(new URL("/login", request.url));
-      response.headers.set("Content-Security-Policy", csp);
-      return response;
+      return withCsp(NextResponse.redirect(new URL("/login", request.url)));
     }
   }
 
-  const response = NextResponse.next({ request: { headers: requestHeaders } });
-  response.headers.set("Content-Security-Policy", csp);
-  return response;
+  return withCsp(NextResponse.next({ request: { headers: requestHeaders } }));
 }
 
 export const config = {

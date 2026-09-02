@@ -1,9 +1,11 @@
 import TowerApp from "@/components/tower/tower-app";
 import { getTowerData } from "@/server/dal";
-import { requireEmployeeSession } from "@/server/session";
+import { requireStaffSession } from "@/server/session";
 
 export default async function TowerPage() {
-  await requireEmployeeSession();
-  const { orders, technicians } = await getTowerData();
-  return <TowerApp initialOrders={orders} technicians={technicians} />;
+  await requireStaffSession();
+  const { orders, technicians, dealershipName } = await getTowerData();
+  return (
+    <TowerApp initialOrders={orders} technicians={technicians} dealershipName={dealershipName} />
+  );
 }

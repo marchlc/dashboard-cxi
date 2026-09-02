@@ -1,12 +1,22 @@
 import "server-only";
 import { getDb, resetDb } from "./db";
-import { assertEmployeeSession, assertPortalSession } from "./session";
+import {
+  CONNECTOR_CATALOG,
+  getInstallState,
+  saveConnector,
+  saveDealership,
+  settingsAreEditable,
+  type ConnectorDefinition,
+  type ConnectorState,
+  type DealershipProfile,
+} from "./config";
+import { assertStaffSession, assertPortalSession } from "./session";
 import { STATUS_FLOW, statusIndex } from "@/lib/status";
-import type { ConnectorStatus, CustomerOrderView, ServiceOrder, Technician } from "@/lib/types";
+import type { CustomerOrderView, ServiceOrder, Technician } from "@/lib/types";
 
 function toCustomerView(order: ServiceOrder): CustomerOrderView {
   return {
-    roNumber: order.roNumber,
+    orderNumber: order.orderNumber,
     vehicle: {
       year: order.vehicle.year,
       make: order.vehicle.make,
@@ -18,7 +28,7 @@ function toCustomerView(order: ServiceOrder): CustomerOrderView {
     advisor: order.advisor,
     status: order.status,
     estimatedMinutes: order.estimatedMinutes,
-    checkInAt: order.checkInAt,
+    checkedInAt: order.checkedInAt,
     promisedAt: order.promisedAt,
     totalAmount: order.totalAmount,
     paymentStatus: order.paymentStatus,
@@ -28,42 +38,77 @@ function toCustomerView(order: ServiceOrder): CustomerOrderView {
 
 function findOrder(id: string): ServiceOrder {
   const order = getDb().orders.find((o) => o.id === id);
-  if (!order) throw new Error("Ordem de serviço não encontrada.");
+  if (!order) throw new Error("Repair order not found.");
   return order;
 }
 
-function findOrderByRo(ro: string): ServiceOrder | undefined {
-  const normalized = ro.toUpperCase();
-  return getDb().orders.find((o) => o.roNumber.toUpperCase() === normalized);
+function findOrderByNumber(orderNumber: string): ServiceOrder | undefined {
+  const normalized = orderNumber.toUpperCase();
+  return getDb().orders.find((o) => o.orderNumber.toUpperCase() === normalized);
 }
 
 /* ---------------------------------------------------------------------- */
-/* Employee-facing (Control Tower)                                        */
+/* Staff-facing (Control Tower)                                            */
 /* ---------------------------------------------------------------------- */
 
 export async function getTowerData(): Promise<{
   orders: ServiceOrder[];
   technicians: Technician[];
+  dealershipName: string;
 }> {
-  await assertEmployeeSession();
+  await assertStaffSession();
   const db = getDb();
-  return { orders: db.orders, technicians: db.technicians };
+  return {
+    orders: db.orders,
+    technicians: db.technicians,
+    dealershipName: getInstallState().dealership.name,
+  };
 }
 
-export async function getConnectors(): Promise<ConnectorStatus[]> {
-  await assertEmployeeSession();
-  return getDb().connectors;
+export interface IntegrationsView {
+  connectors: Array<ConnectorDefinition & { state: ConnectorState }>;
+  dealership: DealershipProfile;
+  editable: boolean;
+}
+
+export async function getIntegrations(): Promise<IntegrationsView> {
+  await assertStaffSession();
+  const install = getInstallState();
+  return {
+    connectors: CONNECTOR_CATALOG.map((definition) => ({
+      ...definition,
+      state:
+        install.connectors.find((c) => c.id === definition.id) ??
+        { id: definition.id, enabled: false, provider: null, keyLast4: null, connectedAt: null },
+    })),
+    dealership: install.dealership,
+    editable: settingsAreEditable(),
+  };
+}
+
+export async function connectIntegration(
+  id: string,
+  provider: string | null,
+  apiKey: string | null
+): Promise<void> {
+  await assertStaffSession();
+  saveConnector(id, provider, apiKey);
+}
+
+export async function updateDealershipProfile(profile: DealershipProfile): Promise<void> {
+  await assertStaffSession();
+  saveDealership(profile);
 }
 
 export async function advanceOrderStatus(orderId: string): Promise<ServiceOrder> {
-  await assertEmployeeSession();
+  await assertStaffSession();
   const order = findOrder(orderId);
-  const idx = statusIndex(order.status);
-  if (idx >= STATUS_FLOW.length - 1) return order;
+  const index = statusIndex(order.status);
+  if (index >= STATUS_FLOW.length - 1) return order;
 
   const now = new Date().toISOString();
-  order.status = STATUS_FLOW[idx + 1].key;
-  if (!order.checkInAt) order.checkInAt = now;
+  order.status = STATUS_FLOW[index + 1].key;
+  if (!order.checkedInAt) order.checkedInAt = now;
   if (!order.promisedAt) {
     order.promisedAt = new Date(Date.now() + order.estimatedMinutes * 60_000).toISOString();
   }
@@ -73,64 +118,69 @@ export async function advanceOrderStatus(orderId: string): Promise<ServiceOrder>
 }
 
 export async function assignTechnician(orderId: string, technicianId: string): Promise<ServiceOrder> {
-  await assertEmployeeSession();
+  await assertStaffSession();
   const order = findOrder(orderId);
   const technician = getDb().technicians.find((t) => t.id === technicianId);
-  if (!technician || !technician.active) throw new Error("Técnico inválido ou indisponível.");
+  if (!technician || !technician.available) throw new Error("That technician is unavailable.");
   order.technicianId = technicianId;
   return order;
 }
 
 export async function sendPaymentLink(orderId: string): Promise<ServiceOrder> {
-  await assertEmployeeSession();
+  await assertStaffSession();
   const order = findOrder(orderId);
   order.paymentStatus = "pending";
   return order;
 }
 
 export async function confirmPaymentAsStaff(orderId: string): Promise<ServiceOrder> {
-  await assertEmployeeSession();
+  await assertStaffSession();
   const order = findOrder(orderId);
   order.paymentStatus = "paid";
   return order;
 }
 
-export async function resetDemoData(): Promise<void> {
-  await assertEmployeeSession();
+export async function resetSampleData(): Promise<void> {
+  await assertStaffSession();
   resetDb();
 }
 
 /* ---------------------------------------------------------------------- */
-/* Customer-facing (Portal)                                               */
+/* Customer-facing (Portal)                                                */
 /* ---------------------------------------------------------------------- */
 
-export function verifyCustomerLookup(ro: string, phoneLast4: string): ServiceOrder | null {
-  const order = findOrderByRo(ro);
+export function verifyCustomerLookup(orderNumber: string, phoneLast4: string): ServiceOrder | null {
+  const order = findOrderByNumber(orderNumber);
   if (!order) return null;
   const digits = order.customer.phone.replace(/\D/g, "");
   if (!digits.endsWith(phoneLast4)) return null;
   return order;
 }
 
-export async function getCustomerOrder(ro: string): Promise<CustomerOrderView> {
-  await assertPortalSession(ro);
-  const order = findOrderByRo(ro);
-  if (!order) throw new Error("Ordem de serviço não encontrada.");
+export async function getCustomerOrder(orderNumber: string): Promise<CustomerOrderView> {
+  await assertPortalSession(orderNumber);
+  const order = findOrderByNumber(orderNumber);
+  if (!order) throw new Error("Repair order not found.");
   return toCustomerView(order);
 }
 
-export async function payOrderAsCustomer(ro: string): Promise<CustomerOrderView> {
-  await assertPortalSession(ro);
-  const order = findOrderByRo(ro);
-  if (!order) throw new Error("Ordem de serviço não encontrada.");
+export async function payOrderAsCustomer(orderNumber: string): Promise<CustomerOrderView> {
+  await assertPortalSession(orderNumber);
+  const order = findOrderByNumber(orderNumber);
+  if (!order) throw new Error("Repair order not found.");
   order.paymentStatus = "paid";
   return toCustomerView(order);
 }
 
-export async function requestRideAsCustomer(ro: string): Promise<CustomerOrderView> {
-  await assertPortalSession(ro);
-  const order = findOrderByRo(ro);
-  if (!order) throw new Error("Ordem de serviço não encontrada.");
+export async function requestRideAsCustomer(orderNumber: string): Promise<CustomerOrderView> {
+  await assertPortalSession(orderNumber);
+  const order = findOrderByNumber(orderNumber);
+  if (!order) throw new Error("Repair order not found.");
   order.rideRequestedAt = new Date().toISOString();
   return toCustomerView(order);
+}
+
+/** Public: the portal shows the shop's name before anyone is verified. */
+export function getPublicDealershipName(): string {
+  return getInstallState().dealership.name;
 }

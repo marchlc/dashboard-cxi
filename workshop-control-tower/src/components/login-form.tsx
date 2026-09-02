@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition, type FormEvent } from "react";
-import { Lock } from "lucide-react";
+import { LogIn } from "lucide-react";
 import { loginAction } from "@/server/actions";
 
 export default function LoginForm() {
@@ -10,8 +10,8 @@ export default function LoginForm() {
   const [error, setError] = useState<string | undefined>();
   const [pending, startTransition] = useTransition();
 
-  function handleSubmit(e: FormEvent) {
-    e.preventDefault();
+  function handleSubmit(event: FormEvent) {
+    event.preventDefault();
     const formData = new FormData();
     formData.set("email", email);
     formData.set("password", password);
@@ -21,11 +21,14 @@ export default function LoginForm() {
     });
   }
 
+  const fieldClass =
+    "w-full rounded-lg border border-line bg-surface px-3.5 py-2.5 text-sm text-ink focus:border-brand-400 focus:outline-none";
+
   return (
-    <form onSubmit={handleSubmit} className="w-full space-y-3">
+    <form onSubmit={handleSubmit} className="w-full space-y-4">
       <div>
-        <label htmlFor="email" className="mb-1 block text-xs font-medium text-slate-600">
-          E-mail
+        <label htmlFor="email" className="mb-1.5 block text-sm font-medium text-ink-soft">
+          Work email
         </label>
         <input
           id="email"
@@ -34,12 +37,12 @@ export default function LoginForm() {
           onChange={(e) => setEmail(e.target.value)}
           required
           autoComplete="username"
-          className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm focus:border-slate-500 focus:outline-none"
+          className={fieldClass}
         />
       </div>
       <div>
-        <label htmlFor="password" className="mb-1 block text-xs font-medium text-slate-600">
-          Senha
+        <label htmlFor="password" className="mb-1.5 block text-sm font-medium text-ink-soft">
+          Password
         </label>
         <input
           id="password"
@@ -48,17 +51,17 @@ export default function LoginForm() {
           onChange={(e) => setPassword(e.target.value)}
           required
           autoComplete="current-password"
-          className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm focus:border-slate-500 focus:outline-none"
+          className={fieldClass}
         />
       </div>
-      {error && <p className="text-sm text-red-600">{error}</p>}
+      {error && <p className="text-sm text-alert-600">{error}</p>}
       <button
         type="submit"
         disabled={pending}
-        className="flex w-full items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60"
+        className="flex w-full items-center justify-center gap-2 rounded-lg bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-60"
       >
-        <Lock size={15} />
-        {pending ? "Entrando…" : "Entrar"}
+        <LogIn size={15} />
+        {pending ? "Signing in…" : "Sign in"}
       </button>
     </form>
   );

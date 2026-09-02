@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import NavBar from "@/components/nav-bar";
-import { getEmployeeSession } from "@/server/session";
+import { getStaffSession } from "@/server/session";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -15,21 +15,21 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Torre de Controle da Oficina",
+  title: "Service Control Tower",
   description:
-    "Torre de controle para o pós-vendas de concessionárias: ordens de serviço, técnicos, tempos e um portal do cliente com pagamento e mobilidade.",
+    "A control tower for dealership service departments: repair orders, technicians, promised vs. actual time, and a customer portal with online payment and rides.",
 };
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {
-  const session = await getEmployeeSession();
+  const session = await getStaffSession();
   return (
     <html
-      lang="pt-BR"
+      lang="en"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col bg-slate-50 text-slate-900">
+      <body className="flex min-h-full flex-col bg-canvas text-ink">
         <NavBar isStaff={Boolean(session)} />
-        <main className="flex-1 flex flex-col">{children}</main>
+        <main className="flex flex-1 flex-col">{children}</main>
       </body>
     </html>
   );

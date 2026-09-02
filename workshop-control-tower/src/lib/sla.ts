@@ -1,6 +1,6 @@
 import type { ServiceOrder } from "./types";
 
-export type SlaState = "on_track" | "at_risk" | "late" | "idle";
+export type SlaState = "on_track" | "at_risk" | "late" | "waiting";
 
 export interface SlaInfo {
   state: SlaState;
@@ -10,10 +10,11 @@ export interface SlaInfo {
 }
 
 export function computeSla(order: ServiceOrder, now: number = Date.now()): SlaInfo {
-  if (!order.checkInAt || order.status === "scheduled") {
-    return { state: "idle", elapsedMinutes: null, remainingMinutes: null, progressPct: null };
+  if (!order.checkedInAt || order.status === "scheduled") {
+    return { state: "waiting", elapsedMinutes: null, remainingMinutes: null, progressPct: null };
   }
-  const start = new Date(order.checkInAt).getTime();
+
+  const start = new Date(order.checkedInAt).getTime();
   const end = order.completedAt ? new Date(order.completedAt).getTime() : now;
   const elapsedMinutes = Math.max(0, Math.round((end - start) / 60_000));
   const remainingMinutes = order.estimatedMinutes - elapsedMinutes;
@@ -31,19 +32,23 @@ export function computeSla(order: ServiceOrder, now: number = Date.now()): SlaIn
   return { state, elapsedMinutes, remainingMinutes, progressPct };
 }
 
-export function formatMinutes(mins: number | null): string {
-  if (mins == null) return "—";
-  const abs = Math.abs(mins);
-  const h = Math.floor(abs / 60);
-  const m = abs % 60;
-  const sign = mins < 0 ? "-" : "";
-  if (h === 0) return `${sign}${m}min`;
-  return `${sign}${h}h${m > 0 ? ` ${m}min` : ""}`;
+export function formatMinutes(minutes: number | null): string {
+  if (minutes == null) return "—";
+  const abs = Math.abs(minutes);
+  const hours = Math.floor(abs / 60);
+  const rest = abs % 60;
+  const sign = minutes < 0 ? "-" : "";
+  if (hours === 0) return `${sign}${rest}m`;
+  return `${sign}${hours}h${rest > 0 ? ` ${rest}m` : ""}`;
 }
 
-export const SLA_COLORS: Record<SlaState, { bg: string; text: string; dot: string; label: string }> = {
-  on_track: { bg: "bg-emerald-50 dark:bg-emerald-500/10", text: "text-emerald-700 dark:text-emerald-400", dot: "bg-emerald-500", label: "No prazo" },
-  at_risk: { bg: "bg-amber-50 dark:bg-amber-500/10", text: "text-amber-700 dark:text-amber-400", dot: "bg-amber-500", label: "Em risco" },
-  late: { bg: "bg-red-50 dark:bg-red-500/10", text: "text-red-700 dark:text-red-400", dot: "bg-red-500", label: "Atrasado" },
-  idle: { bg: "bg-slate-100 dark:bg-slate-500/10", text: "text-slate-600 dark:text-slate-400", dot: "bg-slate-400", label: "Aguardando" },
+export function formatCurrency(amount: number): string {
+  return amount.toLocaleString("en-US", { style: "currency", currency: "USD" });
+}
+
+export const SLA_STYLES: Record<SlaState, { bg: string; text: string; dot: string; label: string }> = {
+  on_track: { bg: "bg-success-50", text: "text-success-700", dot: "bg-success-600", label: "On time" },
+  at_risk: { bg: "bg-caution-50", text: "text-caution-700", dot: "bg-caution-600", label: "At risk" },
+  late: { bg: "bg-alert-50", text: "text-alert-700", dot: "bg-alert-600", label: "Late" },
+  waiting: { bg: "bg-brand-50", text: "text-ink-soft", dot: "bg-ink-faint", label: "Not started" },
 };
